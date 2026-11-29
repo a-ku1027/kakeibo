@@ -178,6 +178,15 @@ button, .button { cursor: pointer; text-align: center; }
 .toast button { padding: 4px 10px; font-size: 13px; color: var(--main); }
 .toast.hidden, .toast button.hidden { display: none; }
 
+/* カテゴリの編集 */
+.card-summary { cursor: pointer; font-size: 15px; font-weight: bold; }
+details[open] > .card-summary { margin-bottom: 12px; }
+.seg { display: flex; gap: 8px; margin-bottom: 10px; }
+.seg button { flex: 1; }
+.seg button.active { background: var(--main); color: #fff; border-color: var(--main); }
+.cat-edit .x { color: var(--expense); margin-left: 6px; }
+.row > .add-cat { flex: none; }
+
 /* 固定費 */
 #fixedList { list-style: none; margin: 0 0 6px; padding: 0; }
 #fixedAdd summary { cursor: pointer; color: var(--main); padding: 8px 0; font-size: 15px; }

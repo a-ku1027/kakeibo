@@ -111,6 +111,23 @@
       </details>
     </section>
 
+    <!-- カテゴリの編集 -->
+    <section class="card">
+      <details>
+        <summary class="card-summary">カテゴリの編集</summary>
+        <div id="catType" class="seg">
+          <button type="button" data-cat-type="expense" class="active">支出</button>
+          <button type="button" data-cat-type="income">収入</button>
+        </div>
+        <div id="catList" class="categories cat-edit"></div>
+        <div class="row">
+          <input id="newCat" type="text" placeholder="新しいカテゴリ名" maxlength="10" autocomplete="off">
+          <button id="addCat" type="button" class="primary add-cat">追加</button>
+        </div>
+        <p class="note">カテゴリを押すと削除できます。削除しても、これまでの明細・円グラフにはそのカテゴリ名のまま残ります。</p>
+      </details>
+    </section>
+
     <!-- バックアップ -->
     <section class="card backup">
       <h2>バックアップ</h2>

@@ -1,8 +1,21 @@
-// ===== 設定：カテゴリはここを書き換えれば自由に変更できます =====
-const CATEGORIES = {
+// ===== 最初のカテゴリ（アプリの「カテゴリの編集」から追加・削除できます） =====
+const DEFAULT_CATEGORIES = {
   expense: ["食費", "日用品", "交通費", "外食", "趣味", "衣服", "住居", "光熱費", "通信費", "医療", "その他"],
   income: ["給料", "賞与", "臨時収入", "その他"],
 };
+const CAT_KEY = "kakeibo-categories";
+
+function isValidCategories(c) {
+  return c && Array.isArray(c.expense) && Array.isArray(c.income) && c.expense.length > 0 && c.income.length > 0;
+}
+function loadCategories() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CAT_KEY));
+    if (isValidCategories(c)) return c;
+  } catch {}
+  return JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
+}
+let CATEGORIES = loadCategories();
 
 const STORAGE_KEY = "kakeibo-records";
 const FIXED_KEY = "kakeibo-fixed";
@@ -80,7 +93,10 @@ function setType(type) {
 function renderCategories() {
   const box = $("categories");
   box.innerHTML = "";
-  CATEGORIES[currentType].forEach((cat) => {
+  const list = [...CATEGORIES[currentType]];
+  // 削除済みのカテゴリの明細を編集するときは、そのカテゴリも表示する
+  if (!list.includes(currentCategory)) list.push(currentCategory);
+  list.forEach((cat) => {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = cat;
@@ -671,9 +687,81 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && applyFixed()) render();
 });
 
+// ===== カテゴリの編集 =====
+let catEditType = "expense";
+
+function saveCategories() {
+  localStorage.setItem(CAT_KEY, JSON.stringify(CATEGORIES));
+}
+
+// カテゴリを使っている所をすべて描き直す
+function refreshCategoryUI() {
+  if (!CATEGORIES[currentType].includes(currentCategory) && !editingId) {
+    currentCategory = CATEGORIES[currentType][0];
+  }
+  renderCategories();
+  renderFixedCategories();
+  renderCatEditor();
+}
+
+function renderCatEditor() {
+  document.querySelectorAll("#catType button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.catType === catEditType);
+  });
+  const box = $("catList");
+  box.innerHTML = "";
+  CATEGORIES[catEditType].forEach((cat) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.innerHTML = `${escapeHtml(cat)}<span class="x">×</span>`;
+    b.onclick = () => {
+      const list = CATEGORIES[catEditType];
+      if (list.length <= 1) {
+        alert("カテゴリは最低1つ必要です");
+        return;
+      }
+      if (confirm(`カテゴリ「${cat}」を削除しますか？\n（これまでの明細のカテゴリはそのまま残ります）`)) {
+        CATEGORIES[catEditType] = list.filter((c) => c !== cat);
+        saveCategories();
+        refreshCategoryUI();
+      }
+    };
+    box.appendChild(b);
+  });
+}
+
+document.querySelectorAll("#catType button").forEach((b) => {
+  b.onclick = () => {
+    catEditType = b.dataset.catType;
+    renderCatEditor();
+  };
+});
+
+function addCategory() {
+  const input = $("newCat");
+  const name = input.value.trim();
+  if (!name) return;
+  if (CATEGORIES[catEditType].includes(name)) {
+    showToast(`「${name}」はすでにあります`);
+    return;
+  }
+  CATEGORIES[catEditType].push(name);
+  saveCategories();
+  input.value = "";
+  refreshCategoryUI();
+  showToast(`カテゴリ「${name}」を追加しました`);
+}
+$("addCat").onclick = addCategory;
+$("newCat").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) {
+    e.preventDefault();
+    addCategory();
+  }
+});
+
 // ===== バックアップ（書き出し・読み込み） =====
 $("exportBtn").onclick = () => {
-  const blob = new Blob([JSON.stringify({ records, fixed, favorites }, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ records, fixed, favorites, categories: CATEGORIES }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `kakeibo-${todayStr()}.json`;
@@ -702,6 +790,11 @@ $("importFile").onchange = async (e) => {
         favorites = data.favorites;
         saveFav();
       }
+      if (!Array.isArray(data) && isValidCategories(data.categories)) {
+        CATEGORIES = data.categories;
+        saveCategories();
+        refreshCategoryUI();
+      }
       applyFixed();
       render();
     }
@@ -720,5 +813,6 @@ if ("serviceWorker" in navigator) {
 resetForm();
 setType("expense");
 renderFixedCategories();
+renderCatEditor();
 applyFixed();
 render();
