@@ -165,7 +165,7 @@ function updateCalcResult() {
 amountInput.addEventListener("input", updateCalcResult);
 
 document.querySelectorAll(".calc button").forEach((b) => {
-  b.addEventListener("pointerdown", (e) => e.preventDefault()); // キーボードを閉じないように
+  // ※ iPhoneでは pointerdown で preventDefault するとタップが無効になるので使わない
   b.onclick = () => {
     const op = b.dataset.op;
     let v = amountInput.value.trim();
@@ -174,9 +174,13 @@ document.querySelectorAll(".calc button").forEach((b) => {
       if (!isNaN(n)) amountInput.value = Math.round(n);
     } else if (v) {
       // 最後が記号なら置き換える（＋を押してから×に変えたいときなど）
-      amountInput.value = v.replace(/[+\-*/＋－−×÷]$/, "") + op;
+      amountInput.value = v.replace(/[+\-*/＋－−ー×÷]$/, "") + op;
     }
     updateCalcResult();
+    // 続けて数字を打てるように、金額欄にカーソルを戻す（末尾へ）
+    amountInput.focus();
+    const len = amountInput.value.length;
+    amountInput.setSelectionRange(len, len);
   };
 });
 
@@ -221,7 +225,6 @@ function renderSuggest() {
       const b = document.createElement("button");
       b.type = "button";
       b.innerHTML = `${escapeHtml(r.memo)}<small>${escapeHtml(r.category)}</small>`;
-      b.addEventListener("pointerdown", (e) => e.preventDefault());
       b.onclick = () => {
         memoInput.value = r.memo;
         setType(r.type);
@@ -233,7 +236,8 @@ function renderSuggest() {
     });
 }
 memoInput.addEventListener("input", renderSuggest);
-memoInput.addEventListener("blur", () => ($("suggest").innerHTML = ""));
+// 候補をタップする前に消えないよう、少し待ってから消す
+memoInput.addEventListener("blur", () => setTimeout(() => ($("suggest").innerHTML = ""), 300));
 
 // ===== お知らせ（画面下） =====
 let toastTimer;

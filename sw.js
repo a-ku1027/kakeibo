@@ -1,6 +1,6 @@
 // オフラインでも開けるように、アプリのファイルをキャッシュします。
 // ファイルを更新したら、この番号を上げてください（v1 → v2）。
-const CACHE = "kakeibo-v5";
+const CACHE = "kakeibo-v6";
 const FILES = ["./", "index.html", "style.css", "app.js", "manifest.json", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
