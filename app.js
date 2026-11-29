@@ -111,7 +111,7 @@ function calcAmount(str) {
   const s = str
     .replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)) // 全角→半角
     .replace(/[＋]/g, "+")
-    .replace(/[－−]/g, "-")
+    .replace(/[－−ー]/g, "-")
     .replace(/[×＊xX]/g, "*")
     .replace(/[÷／]/g, "/")
     .replace(/[,，\s円¥￥]/g, "");
@@ -155,7 +155,7 @@ function calcAmount(str) {
 function updateCalcResult() {
   const v = amountInput.value.trim();
   const box = $("calcResult");
-  if (!/\d.*[+\-*/＋－−×÷]/.test(v)) {
+  if (!/\d.*[+\-*/＋－−ー×÷]/.test(v)) {
     box.textContent = "";
     return;
   }
