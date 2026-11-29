@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1d1d">
+  <title>家計簿</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <button id="prevMonth" class="nav" aria-label="前の月">‹</button>
+    <h1 id="monthLabel"></h1>
+    <button id="nextMonth" class="nav" aria-label="次の月">›</button>
+  </header>
+
+  <main>
+    <!-- 月の集計 -->
+    <section class="summary">
+      <div><span>収入</span><strong id="sumIncome" class="income">0</strong></div>
+      <div><span>支出</span><strong id="sumExpense" class="expense">0</strong></div>
+      <div><span>収支</span><strong id="sumBalance">0</strong></div>
+    </section>
+
+    <!-- 入力フォーム -->
+    <section class="card">
+      <form id="form">
+        <div class="toggle">
+          <button type="button" data-type="expense" class="active">支出</button>
+          <button type="button" data-type="income">収入</button>
+        </div>
+        <input id="amount" type="number" inputmode="numeric" placeholder="金額（円）" min="1" required>
+        <div id="categories" class="categories"></div>
+        <div class="row">
+          <input id="date" type="date" required>
+          <input id="memo" type="text" placeholder="メモ（任意）">
+        </div>
+        <div class="row">
+          <button id="submitBtn" type="submit" class="primary">追加</button>
+          <button id="cancelEdit" type="button" class="hidden">キャンセル</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- カテゴリ別の内訳（支出） -->
+    <section class="card">
+      <h2>支出の内訳</h2>
+      <div id="pieWrap" class="pie-wrap">
+        <svg id="pie" viewBox="0 0 200 200" role="img" aria-label="支出の内訳の円グラフ"></svg>
+        <div class="pie-center">
+          <span id="pieLabel">支出合計</span>
+          <strong id="pieValue"></strong>
+          <span id="piePct"></span>
+        </div>
+      </div>
+      <div id="breakdown"></div>
+    </section>
+
+    <!-- 明細一覧 -->
+    <section class="card">
+      <h2>明細</h2>
+      <ul id="list"></ul>
+    </section>
+
+    <!-- バックアップ -->
+    <section class="card backup">
+      <h2>バックアップ</h2>
+      <p>データはこのスマホのブラウザ内に保存されています。機種変更の前などに書き出しておいてください。</p>
+      <div class="row">
+        <button id="exportBtn" type="button">書き出し</button>
+        <label class="button">読み込み<input id="importFile" type="file" accept=".json" hidden></label>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+* { box-sizing: border-box; }
+
+:root {
+  color-scheme: dark; /* 日付選択などの部品も黒ベースにする */
+  --main: #3a9a86;
+  --income: #5b9bff;
+  --expense: #ff6b6b;
+  --bg: #0e0f0f;
+  --card: #1b1d1d;
+  --input: #262929;
+  --text: #ececec;
+  --sub: #9a9f9e;
+  --line: #333837;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px; /* 16px未満だとiPhoneで入力時に拡大されてしまう */
+}
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top) + 8px) 12px 8px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+}
+header h1 { margin: 0; font-size: 18px; }
+.nav {
+  background: none; border: none; color: var(--text);
+  font-size: 28px; width: 44px; height: 44px;
+}
+
+main { max-width: 560px; margin: 0 auto; padding: 12px 12px 40px; }
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.summary div {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 10px;
+  text-align: center;
+}
+.summary span { display: block; font-size: 12px; color: var(--sub); }
+.summary strong { font-size: 17px; }
+
+.income { color: var(--income); }
+.expense { color: var(--expense); }
+
+.card {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.card h2 { margin: 0 0 10px; font-size: 15px; }
+
+input, button, .button {
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--input);
+  color: var(--text);
+}
+button, .button { cursor: pointer; text-align: center; }
+
+#amount { width: 100%; font-size: 24px; margin: 10px 0; }
+
+.row { display: flex; gap: 8px; margin-top: 10px; }
+.row > * { flex: 1; min-width: 0; }
+
+.primary { background: var(--main); color: #fff; border-color: var(--main); font-weight: bold; }
+.hidden { display: none; }
+
+.toggle { display: flex; gap: 8px; }
+.toggle button { flex: 1; }
+.toggle button.active[data-type="expense"] { background: var(--expense); color: #fff; border-color: var(--expense); }
+.toggle button.active[data-type="income"]  { background: var(--income);  color: #fff; border-color: var(--income); }
+
+.categories { display: flex; flex-wrap: wrap; gap: 6px; }
+.categories button { padding: 8px 12px; font-size: 14px; }
+.categories button.active { background: var(--main); color: #fff; border-color: var(--main); }
+
+/* 円グラフ（ドーナツ） */
+.pie-wrap { position: relative; width: 220px; max-width: 70%; margin: 4px auto 16px; }
+.pie-wrap svg { display: block; width: 100%; height: auto; }
+.pie-wrap path, .pie-wrap circle {
+  stroke: var(--card);   /* 項目の間に細いすき間を作る */
+  stroke-width: 2;
+  cursor: pointer;
+  transition: opacity .15s;
+}
+.pie-center {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; pointer-events: none;
+}
+.pie-center span { font-size: 12px; color: var(--sub); }
+.pie-center strong { font-size: 18px; margin: 2px 0; }
+.dim { opacity: .3; }
+
+/* 内訳バー（凡例を兼ねる） */
+.bar-row { margin-bottom: 8px; font-size: 14px; cursor: pointer; transition: opacity .15s; }
+.bar-label { display: flex; justify-content: space-between; align-items: center; }
+.bar-label .name { display: flex; align-items: center; gap: 6px; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 3px; }
+.bar > div { height: 100%; border-radius: 4px; }
+
+/* 明細 */
+#list { list-style: none; margin: 0; padding: 0; }
+.date-head { font-size: 13px; color: var(--sub); padding: 10px 0 4px; }
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.item .info { flex: 1; min-width: 0; }
+.item .cat { font-size: 14px; }
+.item .memo { font-size: 12px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .amt { font-weight: bold; }
+.item button { padding: 6px 10px; font-size: 13px; }
+.empty { color: var(--sub); font-size: 14px; }
+
+.backup p { font-size: 13px; color: var(--sub); margin: 0; }
