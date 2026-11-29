@@ -5,9 +5,14 @@ const CATEGORIES = {
 };
 
 const STORAGE_KEY = "kakeibo-records";
+const FIXED_KEY = "kakeibo-fixed";
+const FAV_KEY = "kakeibo-favorites";
 
 // ===== 状態 =====
-let records = load();            // 全データ [{id, type, amount, category, date, memo}]
+let records = load(STORAGE_KEY); // 全データ [{id, type, amount, category, date, memo, fixedId?}]
+let fixed = load(FIXED_KEY);     // 固定費 [{id, type, amount, category, day, name, lastMonth}]
+let favorites = load(FAV_KEY);   // ワンタップ入力 [{id, type, amount, category, memo}]
+let quickEditMode = false;       // ワンタップ入力の削除モード
 let currentType = "expense";     // 入力中の種類
 let currentCategory = CATEGORIES.expense[0];
 let editingId = null;            // 編集中のデータのid（新規ならnull）
@@ -22,9 +27,9 @@ const dateInput = $("date");
 const memoInput = $("memo");
 
 // ===== 保存と読み込み（ブラウザ内のlocalStorageを使用） =====
-function load() {
+function load(key) {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+    return JSON.parse(localStorage.getItem(key)) || [];
   } catch {
     return [];
   }
@@ -32,12 +37,23 @@ function load() {
 function save() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
 }
+function saveFixed() {
+  localStorage.setItem(FIXED_KEY, JSON.stringify(fixed));
+}
+function saveFav() {
+  localStorage.setItem(FAV_KEY, JSON.stringify(favorites));
+}
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
 
 // ===== ユーティリティ =====
 const yen = (n) => "¥" + n.toLocaleString("ja-JP");
-function todayStr() {
-  const d = new Date();
+function dateStr(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function todayStr() {
+  return dateStr(new Date());
 }
 // "2026-11-27" を端末の時刻（日本時間など）の日付として読む
 function parseDate(s) {
@@ -84,7 +100,227 @@ function resetForm() {
   dateInput.value = todayStr();
   $("submitBtn").textContent = "追加";
   $("cancelEdit").classList.add("hidden");
+  updateCalcResult();
+  updateDateButtons();
+  $("suggest").innerHTML = "";
 }
+
+// ===== 金額欄の計算（例：300+150 → 450） =====
+// 安全のため eval は使わず、四則演算だけを自前で計算する
+function calcAmount(str) {
+  const s = str
+    .replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)) // 全角→半角
+    .replace(/[＋]/g, "+")
+    .replace(/[－−]/g, "-")
+    .replace(/[×＊xX]/g, "*")
+    .replace(/[÷／]/g, "/")
+    .replace(/[,，\s円¥￥]/g, "");
+  if (!/^[\d.+\-*/]+$/.test(s)) return NaN;
+
+  let i = 0;
+  function num() {
+    if (s[i] === "-") { i++; return -num(); }
+    const m = /^\d+(\.\d+)?/.exec(s.slice(i));
+    if (!m) throw new Error();
+    i += m[0].length;
+    return parseFloat(m[0]);
+  }
+  function term() { // 掛け算・割り算を先に計算
+    let v = num();
+    while (s[i] === "*" || s[i] === "/") {
+      const op = s[i++];
+      const r = num();
+      v = op === "*" ? v * r : v / r;
+    }
+    return v;
+  }
+  function expr() {
+    let v = term();
+    while (s[i] === "+" || s[i] === "-") {
+      const op = s[i++];
+      const r = term();
+      v = op === "+" ? v + r : v - r;
+    }
+    return v;
+  }
+  try {
+    const v = expr();
+    return i === s.length && isFinite(v) ? v : NaN;
+  } catch {
+    return NaN;
+  }
+}
+
+// 式が入っているときだけ、下に計算結果を表示する
+function updateCalcResult() {
+  const v = amountInput.value.trim();
+  const box = $("calcResult");
+  if (!/\d.*[+\-*/＋－−×÷]/.test(v)) {
+    box.textContent = "";
+    return;
+  }
+  const n = calcAmount(v);
+  box.textContent = isNaN(n) ? "…" : `= ${yen(Math.round(n))}`;
+}
+amountInput.addEventListener("input", updateCalcResult);
+
+document.querySelectorAll(".calc button").forEach((b) => {
+  b.addEventListener("pointerdown", (e) => e.preventDefault()); // キーボードを閉じないように
+  b.onclick = () => {
+    const op = b.dataset.op;
+    let v = amountInput.value.trim();
+    if (op === "=") {
+      const n = calcAmount(v);
+      if (!isNaN(n)) amountInput.value = Math.round(n);
+    } else if (v) {
+      // 最後が記号なら置き換える（＋を押してから×に変えたいときなど）
+      amountInput.value = v.replace(/[+\-*/＋－−×÷]$/, "") + op;
+    }
+    updateCalcResult();
+  };
+});
+
+// ===== 日付の「今日」「昨日」ボタン =====
+function updateDateButtons() {
+  document.querySelectorAll(".date-row button").forEach((b) => {
+    const d = new Date();
+    d.setDate(d.getDate() + Number(b.dataset.day));
+    b.classList.toggle("active", dateInput.value === dateStr(d));
+  });
+}
+document.querySelectorAll(".date-row button").forEach((b) => {
+  b.onclick = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + Number(b.dataset.day));
+    dateInput.value = dateStr(d);
+    updateDateButtons();
+  };
+});
+dateInput.addEventListener("change", updateDateButtons);
+
+// ===== メモの候補（過去の入力から） =====
+function memoHistory() {
+  const seen = new Map();
+  [...records]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .forEach((r) => {
+      if (r.memo && !r.fixedId && !seen.has(r.memo)) seen.set(r.memo, r);
+    });
+  return [...seen.values()]; // 新しい順・重複なし
+}
+
+function renderSuggest() {
+  const box = $("suggest");
+  box.innerHTML = "";
+  const q = memoInput.value.trim().toLowerCase();
+  if (!q) return;
+  memoHistory()
+    .filter((r) => r.memo.toLowerCase().includes(q) && r.memo.toLowerCase() !== q)
+    .slice(0, 5)
+    .forEach((r) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.innerHTML = `${escapeHtml(r.memo)}<small>${escapeHtml(r.category)}</small>`;
+      b.addEventListener("pointerdown", (e) => e.preventDefault());
+      b.onclick = () => {
+        memoInput.value = r.memo;
+        setType(r.type);
+        currentCategory = r.category; // カテゴリも前回と同じにする
+        renderCategories();
+        box.innerHTML = "";
+      };
+      box.appendChild(b);
+    });
+}
+memoInput.addEventListener("input", renderSuggest);
+memoInput.addEventListener("blur", () => ($("suggest").innerHTML = ""));
+
+// ===== お知らせ（画面下） =====
+let toastTimer;
+function showToast(msg, undo) {
+  $("toastMsg").textContent = msg;
+  const u = $("toastUndo");
+  u.classList.toggle("hidden", !undo);
+  u.onclick = () => {
+    undo();
+    $("toast").classList.add("hidden");
+  };
+  $("toast").classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 4000);
+}
+
+// ===== ワンタップ入力 =====
+function renderFavorites() {
+  const box = $("quickList");
+  box.innerHTML = "";
+  $("quickEdit").classList.toggle("hidden", !favorites.length);
+  if (!favorites.length) {
+    quickEditMode = false;
+    box.innerHTML = `<p class="empty">よく使う入力は、入力欄の下の「☆」から登録できます</p>`;
+    return;
+  }
+  $("quickEdit").textContent = quickEditMode ? "完了" : "編集";
+  favorites.forEach((f) => {
+    const label = f.memo || f.category;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "quick-chip" + (quickEditMode ? " deleting" : "");
+    b.innerHTML = `${escapeHtml(label)}<small>${f.type === "income" ? "+" : ""}${yen(f.amount)}</small>`;
+    b.onclick = () => {
+      if (quickEditMode) {
+        if (confirm(`ワンタップ入力「${label}」を削除しますか？`)) {
+          favorites = favorites.filter((x) => x.id !== f.id);
+          saveFav();
+          renderFavorites();
+        }
+        return;
+      }
+      // 日付は入力欄の日付（「昨日」を選んでおけば昨日の分として登録）
+      const rec = {
+        id: newId(),
+        type: f.type,
+        amount: f.amount,
+        category: f.category,
+        date: dateInput.value || todayStr(),
+        memo: f.memo,
+      };
+      records.push(rec);
+      save();
+      const d = parseDate(rec.date);
+      viewMonth = new Date(d.getFullYear(), d.getMonth(), 1);
+      render();
+      showToast(`${label} ${yen(f.amount)} を追加しました`, () => {
+        records = records.filter((x) => x.id !== rec.id);
+        save();
+        render();
+      });
+    };
+    box.appendChild(b);
+  });
+}
+
+$("quickEdit").onclick = () => {
+  quickEditMode = !quickEditMode;
+  renderFavorites();
+};
+
+$("saveQuick").onclick = () => {
+  const amount = Math.round(calcAmount(amountInput.value));
+  if (!amount || amount <= 0) {
+    alert("金額を入れてから登録してください");
+    return;
+  }
+  const fav = { type: currentType, amount, category: currentCategory, memo: memoInput.value.trim() };
+  if (favorites.some((f) => f.type === fav.type && f.amount === fav.amount && f.category === fav.category && f.memo === fav.memo)) {
+    showToast("同じ内容がすでに登録されています");
+    return;
+  }
+  favorites.push({ id: newId(), ...fav });
+  saveFav();
+  renderFavorites();
+  showToast(`「${fav.memo || fav.category}」をワンタップ入力に登録しました`);
+};
 
 function startEdit(id) {
   const r = records.find((x) => x.id === id);
@@ -96,6 +332,8 @@ function startEdit(id) {
   amountInput.value = r.amount;
   dateInput.value = r.date;
   memoInput.value = r.memo;
+  updateCalcResult();
+  updateDateButtons();
   $("submitBtn").textContent = "更新";
   $("cancelEdit").classList.remove("hidden");
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -103,8 +341,11 @@ function startEdit(id) {
 
 form.addEventListener("submit", (e) => {
   e.preventDefault();
-  const amount = Math.round(Number(amountInput.value));
-  if (!amount || amount <= 0) return;
+  const amount = Math.round(calcAmount(amountInput.value));
+  if (!amount || amount <= 0) {
+    alert("金額を確認してください");
+    return;
+  }
 
   const data = {
     type: currentType,
@@ -117,7 +358,7 @@ form.addEventListener("submit", (e) => {
   if (editingId) {
     Object.assign(records.find((x) => x.id === editingId), data);
   } else {
-    records.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data });
+    records.push({ id: newId(), ...data });
   }
   save();
 
@@ -164,6 +405,10 @@ function render() {
   // カテゴリ別内訳（円グラフ＋バー）
   renderBreakdown(monthly, expense);
 
+  // 固定費の一覧・ワンタップ入力
+  renderFixed();
+  renderFavorites();
+
   // 明細（日付ごと）
   const list = $("list");
   list.innerHTML = "";
@@ -183,7 +428,7 @@ function render() {
     li.className = "item";
     li.innerHTML = `
       <div class="info">
-        <div class="cat">${escapeHtml(r.category)}</div>
+        <div class="cat">${escapeHtml(r.category)}${r.fixedId ? '<span class="tag">固定</span>' : ""}</div>
         ${r.memo ? `<div class="memo">${escapeHtml(r.memo)}</div>` : ""}
       </div>
       <div class="amt ${r.type}">${r.type === "expense" ? "-" : "+"}${yen(r.amount)}</div>
@@ -307,9 +552,124 @@ function selectSlice(cat) {
   render();
 }
 
+// ===== 固定費 =====
+// "2026-11" の次の月 "2026-12" を返す
+function nextMonthKey(key) {
+  const [y, m] = key.split("-").map(Number);
+  return monthKey(new Date(y, m, 1)); // m は1始まりなので、そのまま渡すと翌月になる
+}
+// その月に登録する日（31日指定で30日までの月なら30日）
+function dayInMonth(key, day) {
+  const [y, m] = key.split("-").map(Number);
+  return Math.min(day, new Date(y, m, 0).getDate());
+}
+
+// まだ登録していない月の固定費を明細に追加する（アプリを開いたときに実行）
+function applyFixed() {
+  const now = new Date();
+  const curKey = monthKey(now);
+  let added = 0;
+  fixed.forEach((t) => {
+    while (true) {
+      const key = nextMonthKey(t.lastMonth);
+      if (key > curKey) break;
+      const day = dayInMonth(key, t.day);
+      if (key === curKey && day > now.getDate()) break; // 今月の登録日がまだ来ていない
+      records.push({
+        id: newId(),
+        type: t.type,
+        amount: t.amount,
+        category: t.category,
+        date: `${key}-${String(day).padStart(2, "0")}`,
+        memo: t.name,
+        fixedId: t.id,
+      });
+      t.lastMonth = key;
+      added++;
+    }
+  });
+  if (added) {
+    save();
+    saveFixed();
+  }
+  return added;
+}
+
+function renderFixedCategories() {
+  const sel = $("fixedCategory");
+  sel.innerHTML = CATEGORIES[$("fixedType").value]
+    .map((c) => `<option>${escapeHtml(c)}</option>`)
+    .join("");
+}
+$("fixedType").onchange = renderFixedCategories;
+
+function renderFixed() {
+  const list = $("fixedList");
+  list.innerHTML = "";
+  if (!fixed.length) {
+    list.innerHTML = `<li class="empty">まだ登録されていません</li>`;
+    return;
+  }
+  [...fixed].sort((a, b) => a.day - b.day).forEach((t) => {
+    const li = document.createElement("li");
+    li.className = "item";
+    li.innerHTML = `
+      <div class="info">
+        <div class="cat">${escapeHtml(t.name || t.category)}</div>
+        <div class="memo">${escapeHtml(t.category)}・毎月${t.day}日</div>
+      </div>
+      <div class="amt ${t.type}">${t.type === "expense" ? "-" : "+"}${yen(t.amount)}</div>
+      <button type="button">削除</button>`;
+    li.querySelector("button").onclick = () => {
+      if (confirm(`固定費「${t.name || t.category}」を削除しますか？\n（これまでに登録された明細は残ります）`)) {
+        fixed = fixed.filter((x) => x.id !== t.id);
+        saveFixed();
+        render();
+      }
+    };
+    list.appendChild(li);
+  });
+}
+
+$("fixedForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const amount = Math.round(Number($("fixedAmount").value));
+  const day = Math.round(Number($("fixedDay").value));
+  if (!amount || amount <= 0 || day < 1 || day > 31) return;
+
+  // 今月の登録日がもう過ぎていたら来月から（手入力済みの分と重複しないように）
+  const now = new Date();
+  const curKey = monthKey(now);
+  const prevKey = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  const lastMonth = dayInMonth(curKey, day) <= now.getDate() ? curKey : prevKey;
+
+  fixed.push({
+    id: newId(),
+    type: $("fixedType").value,
+    category: $("fixedCategory").value,
+    amount,
+    day,
+    name: $("fixedName").value.trim(),
+    lastMonth,
+  });
+  saveFixed();
+
+  $("fixedAmount").value = "";
+  $("fixedName").value = "";
+  $("fixedDay").value = 1;
+  $("fixedAdd").open = false;
+  applyFixed();
+  render();
+});
+
+// アプリを開きっぱなしで日付が変わったときにも反映する
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && applyFixed()) render();
+});
+
 // ===== バックアップ（書き出し・読み込み） =====
 $("exportBtn").onclick = () => {
-  const blob = new Blob([JSON.stringify(records, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ records, fixed, favorites }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `kakeibo-${todayStr()}.json`;
@@ -322,10 +682,23 @@ $("importFile").onchange = async (e) => {
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
-    if (!Array.isArray(data)) throw new Error();
-    if (confirm(`${data.length}件のデータを読み込みます。今のデータは置き換えられます。よろしいですか？`)) {
-      records = data;
+    // 古い形式（明細だけの配列）と新しい形式（明細＋固定費）の両方に対応
+    const newRecords = Array.isArray(data) ? data : data.records;
+    const newFixed = Array.isArray(data) ? null : data.fixed;
+    if (!Array.isArray(newRecords)) throw new Error();
+    const msg = `明細${newRecords.length}件${newFixed ? `・固定費${newFixed.length}件` : ""}を読み込みます。今のデータは置き換えられます。よろしいですか？`;
+    if (confirm(msg)) {
+      records = newRecords;
       save();
+      if (Array.isArray(newFixed)) {
+        fixed = newFixed;
+        saveFixed();
+      }
+      if (!Array.isArray(data) && Array.isArray(data.favorites)) {
+        favorites = data.favorites;
+        saveFav();
+      }
+      applyFixed();
       render();
     }
   } catch {
@@ -342,4 +715,6 @@ if ("serviceWorker" in navigator) {
 // ===== 起動 =====
 resetForm();
 setType("expense");
+renderFixedCategories();
+applyFixed();
 render();

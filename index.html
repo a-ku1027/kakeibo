@@ -28,21 +28,41 @@
 
     <!-- 入力フォーム -->
     <section class="card">
+      <!-- ワンタップ入力 -->
+      <div class="quick-head">
+        <span>ワンタップ入力</span>
+        <button id="quickEdit" type="button" class="link">編集</button>
+      </div>
+      <div id="quickList" class="quick-list"></div>
+
       <form id="form">
         <div class="toggle">
           <button type="button" data-type="expense" class="active">支出</button>
           <button type="button" data-type="income">収入</button>
         </div>
-        <input id="amount" type="number" inputmode="numeric" placeholder="金額（円）" min="1" required>
-        <div id="categories" class="categories"></div>
-        <div class="row">
-          <input id="date" type="date" required>
-          <input id="memo" type="text" placeholder="メモ（任意）">
+        <input id="amount" type="text" inputmode="decimal" placeholder="金額（円）" autocomplete="off" required>
+        <!-- 計算ボタン -->
+        <div class="calc">
+          <button type="button" data-op="+">＋</button>
+          <button type="button" data-op="-">−</button>
+          <button type="button" data-op="×">×</button>
+          <button type="button" data-op="÷">÷</button>
+          <button type="button" data-op="=">＝</button>
         </div>
+        <div id="calcResult" class="calc-result"></div>
+        <div id="categories" class="categories"></div>
+        <div class="row date-row">
+          <input id="date" type="date" required>
+          <button type="button" data-day="0">今日</button>
+          <button type="button" data-day="-1">昨日</button>
+        </div>
+        <input id="memo" type="text" placeholder="メモ（例：スーパー）" class="full" autocomplete="off">
+        <div id="suggest" class="suggest"></div>
         <div class="row">
           <button id="submitBtn" type="submit" class="primary">追加</button>
           <button id="cancelEdit" type="button" class="hidden">キャンセル</button>
         </div>
+        <button id="saveQuick" type="button" class="link">☆ この内容をワンタップ入力に登録</button>
       </form>
     </section>
 
@@ -66,6 +86,31 @@
       <ul id="list"></ul>
     </section>
 
+    <!-- 固定費 -->
+    <section class="card">
+      <h2>固定費（毎月自動で登録）</h2>
+      <ul id="fixedList"></ul>
+      <details id="fixedAdd">
+        <summary>＋ 固定費を追加</summary>
+        <form id="fixedForm">
+          <div class="row">
+            <select id="fixedType">
+              <option value="expense">支出</option>
+              <option value="income">収入</option>
+            </select>
+            <select id="fixedCategory"></select>
+          </div>
+          <div class="row">
+            <input id="fixedAmount" type="number" inputmode="numeric" placeholder="金額（円）" min="1" required>
+            <label class="day">毎月<input id="fixedDay" type="number" inputmode="numeric" min="1" max="31" value="1" required>日</label>
+          </div>
+          <input id="fixedName" type="text" placeholder="名前（例：家賃）" class="full">
+          <p class="note">指定した日を過ぎてアプリを開くと、自動で明細に追加されます。今月の日付がもう過ぎている場合は来月から登録されます。29〜31日を指定すると、その日がない月は月末に登録されます。</p>
+          <button type="submit" class="primary full">登録</button>
+        </form>
+      </details>
+    </section>
+
     <!-- バックアップ -->
     <section class="card backup">
       <h2>バックアップ</h2>
@@ -76,6 +121,12 @@
       </div>
     </section>
   </main>
+
+  <!-- 画面下に出るお知らせ -->
+  <div id="toast" class="toast hidden">
+    <span id="toastMsg"></span>
+    <button id="toastUndo" type="button">取り消し</button>
+  </div>
 
   <script src="app.js"></script>
 </body>
